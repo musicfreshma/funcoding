@@ -1,0 +1,923 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    
+    <!-- iOS PWA 設定 -->
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="恐龍冒險">
+    
+    <!-- Android PWA 設定 -->
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="theme-color" content="#000000">
+
+    <title>恐龍時空大冒險</title>
+    
+    <!-- 動態 App 圖示 -->
+    <link rel="icon" id="dynamic-favicon">
+    <link rel="apple-touch-icon" id="dynamic-apple-icon">
+
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Zen+Maru+Gothic:wght@500;700;900&display=swap');
+        
+        body {
+            font-family: 'Zen Maru Gothic', sans-serif;
+            touch-action: none;
+            overflow: hidden;
+            user-select: none;
+            -webkit-user-select: none;
+            background-color: #000;
+        }
+
+        .game-container {
+            position: relative;
+            width: 100%;
+            height: 100vh;
+            height: 100dvh; 
+            background: linear-gradient(to bottom, #87CEEB, #E0F7FA);
+            overflow: hidden;
+            transition: background 2s ease;
+        }
+
+        .ground {
+            position: absolute;
+            bottom: 0;
+            width: 100%;
+            height: 18%; 
+            background: #5D4037;
+            border-top: 8px solid rgba(0,0,0,0.1);
+            z-index: 2;
+            transition: background 2s ease;
+            padding-bottom: env(safe-area-inset-bottom);
+        }
+
+        .dino-option {
+            transition: all 0.2s;
+            cursor: pointer;
+            border: 4px solid transparent;
+            background: rgba(255,255,255,0.2);
+        }
+        .dino-option:hover {
+            transform: scale(1.05);
+            background-color: rgba(255, 255, 255, 0.4);
+        }
+        .dino-option.selected {
+            border-color: #fbbf24;
+            background-color: rgba(255, 255, 255, 0.6);
+            transform: scale(1.1);
+            box-shadow: 0 0 20px rgba(251, 191, 36, 0.6);
+        }
+
+        canvas {
+            display: block;
+            position: absolute;
+            top: 0;
+            left: 0;
+            z-index: 3;
+        }
+
+        #scenery-layer {
+            position: absolute;
+            bottom: 15%;
+            left: 0;
+            width: 100%;
+            height: 60%;
+            z-index: 1;
+            pointer-events: none;
+            display: flex;
+            justify-content: space-around;
+            align-items: flex-end;
+            opacity: 0.6;
+            transition: opacity 1s ease;
+        }
+        
+        .scenery-item {
+            transition: all 1s ease;
+            transform-origin: bottom;
+            position: absolute;
+            bottom: 0;
+        }
+
+        #ui-layer {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            z-index: 10;
+            pointer-events: none;
+            padding-top: env(safe-area-inset-top);
+        }
+        
+        .pointer-events-auto {
+            pointer-events: auto;
+        }
+
+        .shake-screen {
+            animation: shake 0.5s cubic-bezier(.36,.07,.19,.97) both;
+        }
+        @keyframes shake {
+            10%, 90% { transform: translate3d(-2px, 0, 0); }
+            20%, 80% { transform: translate3d(4px, 0, 0); }
+            30%, 50%, 70% { transform: translate3d(-6px, 0, 0); }
+            40%, 60% { transform: translate3d(6px, 0, 0); }
+        }
+
+        @keyframes slide-in {
+            0% { transform: translateY(-100%); opacity: 0; }
+            100% { transform: translateY(0); opacity: 1; }
+        }
+        .era-notification {
+            animation: slide-in 0.5s ease-out forwards;
+        }
+
+        @keyframes pop-up {
+            0% { transform: scale(0.8); opacity: 0; }
+            100% { transform: scale(1); opacity: 1; }
+        }
+        .info-card-anim {
+            animation: pop-up 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275) forwards;
+        }
+
+        .mystery-blur {
+            filter: blur(8px) grayscale(100%);
+            transform: scale(0.8);
+            transition: all 0.5s ease;
+        }
+    </style>
+</head>
+<body>
+
+<div class="game-container" id="game-container">
+    <!-- 背景景物層 -->
+    <div id="scenery-layer"></div>
+
+    <div class="ground" id="ground"></div>
+    <canvas id="gameCanvas"></canvas>
+
+    <!-- UI 介面 -->
+    <div id="ui-layer" class="flex flex-col items-center justify-center">
+        
+        <!-- HUD -->
+        <div id="score-board" class="absolute top-8 right-4 text-right hidden drop-shadow-lg pointer-events-auto cursor-pointer bg-black/30 p-4 rounded-2xl backdrop-blur-md border border-white/20 transition-all" onclick="toggleMute()">
+            <div class="text-white text-sm font-bold opacity-80 mb-1">距離現代還有</div>
+            <div class="text-white text-4xl font-black tracking-widest font-mono text-yellow-300"><span id="score">20000</span> <span class="text-xl text-white">萬年</span></div>
+            <div id="level-text" class="text-green-300 text-lg font-bold mt-2 uppercase tracking-wide bg-black/40 px-3 py-1 rounded-full inline-block">侏羅紀時代</div>
+            <div id="mute-icon" class="text-white/70 text-xs mt-2 flex items-center justify-end gap-2 bg-white/10 rounded-full px-2 py-1 w-fit ml-auto hover:bg-white/20">
+                <span>🎵</span> <span>交響樂 ON</span>
+            </div>
+        </div>
+
+        <!-- 時代切換通知 -->
+        <div id="era-banner" class="absolute top-32 left-0 w-full text-center hidden pointer-events-none">
+            <div class="inline-block bg-gradient-to-r from-yellow-500 to-orange-500 text-white px-10 py-4 rounded-full text-3xl font-black border-4 border-white shadow-2xl era-notification transform scale-110">
+                <span id="era-title">進入新時代！</span>
+            </div>
+        </div>
+
+        <!-- 開始畫面 -->
+        <div id="start-screen" class="bg-white/30 backdrop-blur-lg p-6 md:p-10 rounded-[3rem] text-center max-w-3xl w-[90%] pointer-events-auto shadow-[0_0_50px_rgba(0,0,0,0.2)] border-4 border-white/50 animate-float mt-10">
+            <h1 class="text-4xl md:text-6xl font-black text-yellow-400 mb-3 drop-shadow-[0_4px_0_rgba(0,0,0,0.5)] stroke-black text-outline" style="-webkit-text-stroke: 2px #5D4037;">🦕 恐龍生存挑戰</h1>
+            <h2 class="text-2xl md:text-3xl font-bold text-white mb-6 text-shadow-sm tracking-wider">穿越億萬年</h2>
+            
+            <p class="text-gray-800 mb-8 text-lg bg-white/60 inline-block px-6 py-2 rounded-full font-bold shadow-sm">選擇你的恐龍，看看能否逃過滅絕！</p>
+
+            <div class="grid grid-cols-2 md:grid-cols-4 gap-4 mb-8">
+                <div class="dino-option p-4 rounded-2xl flex flex-col items-center group" onclick="selectDino('trex')">
+                    <img id="icon-trex" class="w-24 h-24 mb-2 dino-icon-trex drop-shadow-xl group-hover:scale-110 transition-transform">
+                    <div class="text-gray-800 font-black text-lg bg-white/60 px-2 rounded-lg mt-2">小暴龍</div>
+                </div>
+                <div class="dino-option p-4 rounded-2xl flex flex-col items-center group" onclick="selectDino('tri')">
+                    <img id="icon-tri" class="w-24 h-24 mb-2 drop-shadow-xl group-hover:scale-110 transition-transform">
+                    <div class="text-gray-800 font-black text-lg bg-white/60 px-2 rounded-lg mt-2">小三角龍</div>
+                </div>
+                <div class="dino-option p-4 rounded-2xl flex flex-col items-center group" onclick="selectDino('bronto')">
+                    <img id="icon-bronto" class="w-24 h-24 mb-2 drop-shadow-xl group-hover:scale-110 transition-transform">
+                    <div class="text-gray-800 font-black text-lg bg-white/60 px-2 rounded-lg mt-2">小雷龍</div>
+                </div>
+                <div class="dino-option p-4 rounded-2xl flex flex-col items-center group" onclick="selectDino('stego')">
+                    <img id="icon-stego" class="w-24 h-24 mb-2 drop-shadow-xl group-hover:scale-110 transition-transform">
+                    <div class="text-gray-800 font-black text-lg bg-white/60 px-2 rounded-lg mt-2">小劍龍</div>
+                </div>
+            </div>
+
+            <button onclick="startGame()" class="bg-gradient-to-b from-yellow-300 to-orange-500 text-white text-3xl font-black py-4 px-16 rounded-full shadow-[0_8px_0_rgb(194,65,12)] transform transition hover:scale-105 active:translate-y-2 active:shadow-none border-4 border-white">
+                GO! 出發冒險
+            </button>
+        </div>
+
+        <!-- 遊戲結束畫面 (失敗) -->
+        <div id="game-over-screen" class="hidden bg-black/85 backdrop-blur-md p-8 rounded-3xl text-center max-w-lg w-[90%] pointer-events-auto border-4 border-red-500 shadow-2xl">
+            <div class="text-7xl mb-4 animate-bounce">💥</div>
+            <h2 class="text-3xl font-black text-white mb-2">哎呀！撞上大麻煩了！</h2>
+            
+            <p class="text-gray-300 mb-6 text-lg">小恐龍在距今 <span id="death-era-time" class="text-yellow-400 font-bold text-2xl"></span> 萬年的 <span id="death-era" class="text-cyan-400 font-bold text-2xl">侏羅紀</span> 撞到了一個東西...</p>
+            
+            <!-- 懸念盒子 -->
+            <div class="bg-white/10 p-6 rounded-2xl mb-8 border-2 border-yellow-400/50 text-center backdrop-blur-sm relative overflow-hidden group cursor-pointer" onclick="showInfoCard()">
+                 <div class="absolute inset-0 bg-black/20 group-hover:bg-transparent transition-colors"></div>
+                 <div id="mystery-icon" class="text-6xl mb-2 mystery-blur opacity-80 inline-block">❓</div>
+                 <p class="text-yellow-300 font-bold text-xl animate-pulse mt-2">是誰擋住了去路？</p>
+                 <div class="text-white text-xs mt-2 opacity-60">(點擊揭曉謎底)</div>
+            </div>
+
+            <div class="flex flex-col gap-4">
+                <button onclick="showInfoCard()" class="bg-gradient-to-r from-yellow-400 to-orange-500 text-white text-2xl font-black py-3 px-8 rounded-full hover:scale-105 transition shadow-lg border-4 border-white/30 flex items-center justify-center gap-2 animate-bounce">
+                    🕵️ 揪出兇手！
+                </button>
+                
+                <button onclick="resetGame()" class="bg-white/20 text-white text-lg font-bold py-2 px-8 rounded-full hover:bg-white/30 transition">
+                    時光倒流 🔄
+                </button>
+            </div>
+        </div>
+
+        <!-- 知識圖卡 Modal -->
+        <div id="info-modal" class="hidden fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4" onclick="closeInfoCard()">
+            <div class="bg-white rounded-3xl p-6 md:p-8 max-w-md w-full relative border-8 border-yellow-400 shadow-2xl info-card-anim text-center" onclick="event.stopPropagation()">
+                <button onclick="closeInfoCard()" class="absolute top-4 right-4 text-gray-400 hover:text-gray-600 text-3xl font-bold">&times;</button>
+                
+                <div class="text-sm font-bold text-gray-400 uppercase tracking-widest mb-2">真相大白</div>
+                
+                <div class="text-center mb-6">
+                    <div id="info-icon" class="text-9xl mb-4 drop-shadow-xl transform hover:scale-110 transition-transform cursor-pointer">🌿</div>
+                    <h2 id="info-title" class="text-4xl font-black text-gray-800 mb-2">巨型蕨類</h2>
+                    <span id="info-era" class="bg-green-100 text-green-800 text-base font-bold px-4 py-1 rounded-full">侏羅紀</span>
+                </div>
+                
+                <div class="bg-yellow-50 p-6 rounded-2xl border-2 border-yellow-200 text-left shadow-inner">
+                    <p id="info-desc" class="text-gray-700 text-lg leading-relaxed font-medium">
+                        這是恐龍時代最常見的植物之一。
+                    </p>
+                </div>
+                
+                <div class="mt-8 text-center">
+                    <button onclick="resetGame()" class="bg-gradient-to-r from-green-400 to-blue-500 text-white text-xl font-black py-4 px-10 rounded-full hover:scale-105 transition shadow-xl border-4 border-white animate-pulse flex items-center justify-center gap-2 mx-auto">
+                        <span>✨</span> 知識 GET！時光倒流 🔄
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <!-- 勝利畫面 -->
+        <div id="victory-screen" class="hidden bg-gradient-to-b from-blue-900 to-purple-900 backdrop-blur-md p-10 rounded-3xl text-center max-w-lg w-[90%] pointer-events-auto border-4 border-yellow-400 shadow-[0_0_60px_rgba(255,215,0,0.6)]">
+            <div class="text-8xl mb-4 animate-bounce">🚀</div>
+            <h2 class="text-5xl font-black text-transparent bg-clip-text bg-gradient-to-r from-yellow-300 to-orange-400 mb-4 drop-shadow-lg">演化勝利！</h2>
+            <p class="text-white text-xl mb-6 font-bold">你成功穿越了 2 億年，存活到了未來！</p>
+            <div class="bg-white/10 p-6 rounded-2xl mb-8 border border-white/20">
+                 <p class="text-cyan-200 text-lg leading-relaxed">你的恐龍血脈延續了下來。<br>從侏羅紀的叢林，到現代的城市，<br>生命總會找到出路！</p>
+            </div>
+            <button onclick="resetGame()" class="bg-yellow-400 text-purple-900 text-2xl font-black py-4 px-16 rounded-full hover:bg-yellow-300 transition transform hover:scale-105 shadow-lg border-4 border-transparent hover:border-white">
+                再次挑戰傳奇 🦖
+            </button>
+        </div>
+    </div>
+</div>
+
+<script>
+    // --- 🎨 SVG 恐龍資源 ---
+    const rawTrex = `<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text x='50' y='60' font-size='80' text-anchor='middle' dominant-baseline='middle'>🦖</text></svg>`;
+    const svgTrex = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(rawTrex);
+
+    const rawTri = `<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><g transform='translate(5, 15) scale(0.9)'><path d='M25,60 Q30,40 60,45 Q80,50 85,70 Q80,85 60,85 Q40,85 30,75 L25,60' fill='#81D4FA' stroke='#0288D1' stroke-width='3' stroke-linejoin='round'/><path d='M35,80 L35,95 M65,80 L65,95' stroke='#0288D1' stroke-width='4' stroke-linecap='round'/><path d='M85,55 Q95,40 100,50 L85,65' fill='#81D4FA' stroke='#0288D1' stroke-width='3' stroke-linejoin='round'/><circle cx='55' cy='60' r='3' fill='#0277BD' opacity='0.3'/><circle cx='70' cy='55' r='2' fill='#0277BD' opacity='0.3'/><path d='M25,55 Q25,25 45,25 Q55,25 60,40 L25,55' fill='#81D4FA' stroke='#0288D1' stroke-width='3' stroke-linejoin='round'/><path d='M10,70 Q10,50 30,50 L35,65 L10,70' fill='#81D4FA' stroke='#0288D1' stroke-width='3' stroke-linejoin='round'/><path d='M30,50 L35,30' stroke='white' stroke-width='4' stroke-linecap='round'/><path d='M20,52 L15,35' stroke='white' stroke-width='4' stroke-linecap='round'/><path d='M10,65 L5,60' stroke='white' stroke-width='3' stroke-linecap='round'/><circle cx='22' cy='60' r='2.5' fill='black'/></g></svg>`;
+    const svgTri = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(rawTri);
+
+    const rawBronto = `<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><g transform='translate(5, 10) scale(0.9)'><path d='M30,65 Q45,40 75,45 Q90,50 85,75 Q75,90 50,85 Q30,80 30,65 Z' fill='#AED581' stroke='#558B2F' stroke-width='3' stroke-linejoin='round'/><path d='M40,80 L40,98 M70,80 L70,98' stroke='#558B2F' stroke-width='4' stroke-linecap='round'/><path d='M30,65 Q15,35 25,15 Q30,5 45,10 Q50,15 45,25' fill='#AED581' stroke='#558B2F' stroke-width='3' stroke-linecap='round'/><ellipse cx='45' cy='15' rx='9' ry='7' fill='#AED581' stroke='#558B2F' stroke-width='3'/><path d='M85,75 Q100,80 105,60' fill='none' stroke='#558B2F' stroke-width='3' stroke-linecap='round'/><circle cx='42' cy='13' r='2' fill='black'/></g></svg>`;
+    const svgBronto = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(rawBronto);
+
+    const rawStego = `<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><g transform='translate(5, 15) scale(0.9)'><path d='M35,45 L40,25 L45,45' fill='#00796B' stroke='#004D40' stroke-width='2'/><path d='M55,40 L60,15 L65,40' fill='#00796B' stroke='#004D40' stroke-width='2'/><path d='M75,45 L80,25 L85,45' fill='#00796B' stroke='#004D40' stroke-width='2'/><path d='M20,70 Q35,35 85,45 Q100,50 95,70 Q80,85 35,85 Q20,80 20,70' fill='#80CBC4' stroke='#00695C' stroke-width='3' stroke-linejoin='round'/><path d='M45,40 L50,20 L55,40' fill='#009688' stroke='#004D40' stroke-width='2'/><path d='M65,40 L70,20 L75,40' fill='#009688' stroke='#004D40' stroke-width='2'/><path d='M35,80 L35,95 M75,80 L75,95' stroke='#00695C' stroke-width='4' stroke-linecap='round'/><path d='M20,70 Q10,65 10,55 Q15,45 25,55' fill='#80CBC4' stroke='#00695C' stroke-width='3' stroke-linejoin='round'/><path d='M95,70 L105,65 M95,70 L105,75' stroke='white' stroke-width='3' stroke-linecap='round'/><circle cx='18' cy='55' r='2' fill='black'/></g></svg>`;
+    const svgStego = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(rawStego);
+
+    // 圖片物件與載入函數
+    const dinoImages = {};
+    function preloadDino(name, src) {
+        const img = new Image();
+        img.src = src;
+        dinoImages[name] = img;
+    }
+    // 執行載入
+    preloadDino('trex', svgTrex);
+    preloadDino('tri', svgTri);
+    preloadDino('bronto', svgBronto);
+    preloadDino('stego', svgStego);
+
+    // 設定首頁 Icon
+    document.getElementById('icon-trex').src = svgTrex;
+    document.getElementById('icon-tri').src = svgTri;
+    document.getElementById('icon-bronto').src = svgBronto;
+    document.getElementById('icon-stego').src = svgStego;
+    
+    // 設定 PWA Icon
+    document.getElementById('dynamic-favicon').href = svgTrex;
+    document.getElementById('dynamic-apple-icon').href = svgTrex;
+
+    // --- 音效 ---
+    const AudioContext = window.AudioContext || window.webkitAudioContext;
+    let audioCtx;
+    let isMuted = false;
+    let bgmState = 'none';
+    let nextNoteTime = 0;
+    let beatCount = 0;
+    let tempo = 110;
+    let timerID;
+    let currentEraIndex = 0; 
+    let convolver = null;
+
+    const notes = { 'C3':130.81,'D3':146.83,'E3':164.81,'F3':174.61,'G3':196.00,'A3':220.00,'C4':261.63,'D4':293.66,'E4':329.63,'F4':349.23,'G4':392.00,'A4':440.00,'B4':493.88,'C5':523.25,'D5':587.33,'E5':659.25,'G5':783.99,'A5':880.00,'C6':1046.50 };
+
+    function initAudio() {
+        if (!audioCtx) {
+            audioCtx = new AudioContext();
+            // 移除複雜的 reverb 設定，改回簡單直接的音效連接，確保聲音穩定
+            scheduler();
+        }
+        if (audioCtx.state === 'suspended') audioCtx.resume();
+    }
+
+    function toggleMute() {
+        isMuted = !isMuted;
+        document.getElementById('mute-icon').innerHTML = isMuted ? '<span>🔇</span> <span>已靜音</span>' : '<span>🎵</span> <span>交響樂 ON</span>';
+        if(audioCtx && audioCtx.state === 'suspended' && !isMuted) audioCtx.resume();
+    }
+
+    function scheduler() {
+        if(!audioCtx) return;
+        while (nextNoteTime < audioCtx.currentTime + 0.1) {
+            scheduleNote(beatCount, nextNoteTime);
+            advanceNote();
+        }
+        timerID = window.setTimeout(scheduler, 25);
+    }
+
+    function advanceNote() {
+        const secondsPerBeat = 60.0 / tempo;
+        nextNoteTime += 0.25 * secondsPerBeat;
+        beatCount++;
+        if (beatCount === 16) beatCount = 0;
+    }
+
+    function scheduleNote(beat, time) {
+        if (isMuted) return;
+        
+        // 加入選單音樂 (心跳聲)
+        if (bgmState === 'menu') {
+            tempo = 80;
+            if (beat % 8 === 0) playDrum(time, 100, 0.2); 
+            return;
+        }
+
+        if (bgmState !== 'game') return;
+
+        if (currentEraIndex === 0) { 
+            tempo = 110;
+            if (beat === 0) playTone(time, notes['C3'], 'triangle', 0.5, 0.3);
+            if (beat === 8) playTone(time, notes['G3'], 'triangle', 0.5, 0.3);
+            if (beat % 4 === 0) playWoodblock(time, notes['E5'] * (Math.random()+0.5));
+            if (beat === 2 || beat === 10) playTone(time, notes['G4'], 'sine', 0.2, 0.1);
+            if (beat === 6 || beat === 14) playTone(time, notes['E4'], 'sine', 0.2, 0.1);
+        } else if (currentEraIndex === 1) {
+            tempo = 130;
+            if (beat % 4 === 0) playDrum(time, 100, 0.6);
+            if (beat === 0) playTone(time, notes['C3'], 'sawtooth', 0.8, 0.4, 200);
+            if (beat === 8) playTone(time, notes['C3'] - 10, 'sawtooth', 0.8, 0.4, 200);
+            if (beat % 2 === 0) { playTone(time, notes['F4'], 'sawtooth', 0.05, 0.1, 1000); playTone(time, notes['A4'], 'sawtooth', 0.05, 0.05, 1000); }
+        } else if (currentEraIndex === 2) {
+            tempo = 100;
+            const chord = [notes['F3'], notes['A3'], notes['C4']];
+            if (beat % 4 === 0) playPiano(time, chord[0]);
+            if (beat % 4 === 1) playPiano(time, chord[1]);
+            if (beat % 4 === 2) playPiano(time, chord[2]);
+            if (beat % 8 === 4) playNoise(time, 0.05); 
+        } else if (currentEraIndex === 3) {
+            tempo = 90;
+            if (beat === 0) playBell(time, notes['E5']);
+            if (beat === 4) playBell(time, notes['B4']);
+            if (beat === 8) playBell(time, notes['D5']);
+            if (beat === 12) playBell(time, notes['A4']);
+            if (beat === 0) playNoise(time, 1.0, true);
+        } else if (currentEraIndex === 4) {
+            tempo = 140;
+            if (beat % 2 === 0) playTone(time, notes['C3'], 'square', 0.1, 0.3);
+            playNoise(time, 0.02);
+            if (beat === 0 || beat === 3 || beat === 6) playTone(time, notes['C5'], 'square', 0.1, 0.2);
+            if (beat === 8 || beat === 11) playTone(time, notes['G4'], 'square', 0.1, 0.2);
+        }
+    }
+
+    function playTone(time, freq, type, duration, vol, filterFreq = null) {
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = type;
+        osc.frequency.setValueAtTime(freq, time);
+        if (filterFreq) {
+            const filter = audioCtx.createBiquadFilter();
+            filter.type = 'lowpass';
+            filter.frequency.value = filterFreq;
+            osc.connect(filter);
+            filter.connect(gain);
+        } else {
+            osc.connect(gain);
+        }
+        gain.connect(audioCtx.destination);
+        gain.gain.setValueAtTime(vol, time);
+        gain.gain.exponentialRampToValueAtTime(0.01, time + duration);
+        osc.start(time);
+        osc.stop(time + duration);
+    }
+    function playDrum(time, freq, vol) {
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.frequency.setValueAtTime(freq, time);
+        osc.frequency.exponentialRampToValueAtTime(30, time + 0.1);
+        gain.gain.setValueAtTime(vol, time);
+        gain.gain.exponentialRampToValueAtTime(0.01, time + 0.2);
+        osc.connect(gain);
+        gain.connect(audioCtx.destination); 
+        osc.start(time);
+        osc.stop(time + 0.2);
+    }
+    function playWoodblock(time, freq) {
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(freq, time);
+        gain.gain.setValueAtTime(0.3, time);
+        gain.gain.exponentialRampToValueAtTime(0.01, time + 0.05);
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start(time);
+        osc.stop(time + 0.05);
+    }
+    function playPiano(time, freq) {
+        const osc = audioCtx.createOscillator();
+        const osc2 = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(freq, time);
+        osc2.type = 'sine';
+        osc2.frequency.setValueAtTime(freq * 2, time);
+        osc.connect(gain);
+        osc2.connect(gain);
+        gain.connect(audioCtx.destination);
+        gain.gain.setValueAtTime(0.3, time);
+        gain.gain.exponentialRampToValueAtTime(0.01, time + 1.0);
+        osc.start(time);
+        osc2.start(time);
+        osc.stop(time + 1.0);
+        osc2.stop(time + 1.0);
+    }
+    function playBell(time, freq) {
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(freq, time);
+        const modOsc = audioCtx.createOscillator();
+        const modGain = audioCtx.createGain();
+        modOsc.type = 'square';
+        modOsc.frequency.value = freq * 2.5;
+        modGain.gain.value = 100;
+        modOsc.connect(modGain);
+        modGain.connect(osc.frequency);
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        gain.gain.setValueAtTime(0.2, time);
+        gain.gain.exponentialRampToValueAtTime(0.01, time + 1.5);
+        osc.start(time);
+        modOsc.start(time);
+        osc.stop(time + 1.5);
+        modOsc.stop(time + 1.5);
+    }
+    function playNoise(time, duration, isWind = false) {
+        const bufferSize = audioCtx.sampleRate * duration;
+        const buffer = audioCtx.createBuffer(1, bufferSize, audioCtx.sampleRate);
+        const data = buffer.getChannelData(0);
+        for (let i = 0; i < bufferSize; i++) data[i] = Math.random() * 2 - 1;
+        const noise = audioCtx.createBufferSource();
+        noise.buffer = buffer;
+        const gain = audioCtx.createGain();
+        const filter = audioCtx.createBiquadFilter();
+        if (isWind) {
+            filter.type = 'lowpass';
+            filter.frequency.value = 400;
+            gain.gain.setValueAtTime(0.1, time);
+            gain.gain.linearRampToValueAtTime(0, time + duration);
+        } else {
+            filter.type = 'highpass';
+            filter.frequency.value = 5000;
+            gain.gain.setValueAtTime(0.1, time);
+            gain.gain.exponentialRampToValueAtTime(0.01, time + duration);
+        }
+        noise.connect(filter);
+        filter.connect(gain);
+        gain.connect(audioCtx.destination);
+        noise.start(time);
+    }
+    function playSfx(type) {
+        if (isMuted || !audioCtx) return;
+        const now = audioCtx.currentTime;
+        if (type === 'crash') { playDrum(now, 100, 0.8); playNoise(now, 0.4); }
+        if (type === 'whoosh') { playTone(now, 300, 'triangle', 0.2, 0.1); }
+    }
+
+    // --- 遊戲核心 ---
+    const canvas = document.getElementById('gameCanvas');
+    const ctx = canvas.getContext('2d');
+    const uiLayer = document.getElementById('ui-layer');
+    const startScreen = document.getElementById('start-screen');
+    const gameOverScreen = document.getElementById('game-over-screen');
+    const victoryScreen = document.getElementById('victory-screen');
+    const scoreBoard = document.getElementById('score-board');
+    const scoreEl = document.getElementById('score');
+    const levelEl = document.getElementById('level-text');
+    const deathEraEl = document.getElementById('death-era');
+    const deathEraTimeEl = document.getElementById('death-era-time');
+    const killerNameEl = document.getElementById('killer-name');
+    const killerFactEl = document.getElementById('killer-fact');
+    const container = document.getElementById('game-container');
+    const groundEl = document.getElementById('ground');
+    const sceneryLayer = document.getElementById('scenery-layer');
+    const eraBanner = document.getElementById('era-banner');
+    const eraTitle = document.getElementById('era-title');
+    const infoModal = document.getElementById('info-modal');
+    const infoIconEl = document.getElementById('info-icon');
+    const infoTitleEl = document.getElementById('info-title');
+    const infoEraEl = document.getElementById('info-era');
+    const infoDescEl = document.getElementById('info-desc');
+    const mysteryIcon = document.getElementById('mystery-icon');
+
+    let gameRunning = false;
+    let yearsAgo = 20000;
+    let lastTime = 0;
+    let obstacleTimer = 0;
+    let spawnRate = 1500; 
+    let globalSpeed = 1;
+    let scoreInterval;
+    let elapsedGameTime = 0; 
+    let lastKiller = null; 
+    
+    const eraConfig = [
+        { id: 'jurassic', name: '侏羅紀：巨獸時代', color: 'text-green-400', bg: ['#87CEEB', '#E0F7FA'], ground: '#5D4037', scenery: '🌴' },
+        { id: 'cretaceous', name: '白堊紀：大滅絕', color: 'text-red-500', bg: ['#5D1919', '#D32F2F'], ground: '#3E2723', scenery: '🌋' },
+        { id: 'paleogene', name: '古近紀：哺乳動物崛起', color: 'text-yellow-600', bg: ['#FFF8E1', '#FFECB3'], ground: '#795548', scenery: '🌾' },
+        { id: 'iceage', name: '更新世：冰河時期', color: 'text-cyan-400', bg: ['#006064', '#B2EBF2'], ground: '#E0F7FA', scenery: '🏔️' },
+        { id: 'holocene', name: '全新世：人類文明', color: 'text-purple-300', bg: ['#0D47A1', '#1A237E'], ground: '#263238', scenery: '🏙️' }
+    ];
+
+    function getScenerySVG(type) {
+        const encoded = (svgStr) => "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svgStr);
+        if (type === '🌴') return encoded(`<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><path d='M50,100 Q20,50 10,20 M50,100 Q80,50 90,20' stroke='%232E7D32' stroke-width='5' fill='none'/><path d='M50,10 Q30,30 50,50 Q70,30 50,10' fill='%23388E3C'/></svg>`);
+        if (type === '🌋') return encoded(`<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><path d='M10,100 L50,30 L90,100 Z' fill='%235D4037'/><path d='M50,30 L45,50 L55,50 Z' fill='%23FF5722'/><circle cx='50' cy='20' r='5' fill='%23757575' opacity='0.5'/></svg>`);
+        if (type === '🌾') return encoded(`<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><g stroke='%235D4037' stroke-width='2' fill='none'><path d='M50,100 Q40,60 30,20'/><path d='M55,100 Q65,50 75,15'/><path d='M45,100 Q35,70 20,30'/></g><g fill='%23A1887F'><circle cx='30' cy='20' r='4'/><circle cx='75' cy='15' r='4'/><circle cx='20' cy='30' r='4'/></g></svg>`);
+        if (type === '🏔️') return encoded(`<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><path d='M20,100 L50,20 L80,100' fill='%23B3E5FC'/><path d='M50,20 L60,40 L40,40 Z' fill='white'/></svg>`);
+        if (type === '🏙️') return encoded(`<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect x='20' y='40' width='20' height='60' fill='%2337474F'/><rect x='50' y='20' width='25' height='80' fill='%23455A64'/><rect x='55' y='30' width='5' height='5' fill='yellow' opacity='0.5'/></svg>`);
+        return '';
+    }
+
+    let currentDinoType = 'trex';
+    const player = { x: 0, y: 0, size: 50 };
+    let obstacles = [];
+
+    // 📜 歷史小百科障礙物列表 (修復後，使用通用 Emoji)
+    const eraObstacles = [
+        // Jurassic (0-15s)
+        [
+            { type: 'fern', emoji: '🌿', speed: 4, size: 45, spin: 0.02, wobble: true, name: "巨型蕨類", fact: "侏羅紀植物以裸子植物為主，蕨類非常繁盛。", intro: "在侏羅紀，開花植物還沒出現。巨大的蕨類和松柏類植物組成了茂密的森林，是梁龍等巨型草食恐龍的主要食物來源。" },
+            { type: 'dragonfly', emoji: '🦟', speed: 5, size: 30, spin: 0, wobble: true, name: "古蜻蜓", fact: "古代昆蟲體型通常比現代大很多。", intro: "受惠於當時大氣中較高的含氧量，許多昆蟲的體型都比現在巨大，有些古蜻蜓的展翼甚至可達70公分！" },
+            { type: 'egg', emoji: '🥚', speed: 6, size: 35, spin: 0.1, name: "恐龍蛋", fact: "小心不要踩到寶寶！", intro: "恐龍是卵生的，許多恐龍會築巢並照顧牠們的蛋。有些蛋是圓形的，有些則是長橢圓形。" },
+            { type: 'ammonite', emoji: '🐚', speed: 5, size: 35, spin: 0.05, name: "菊石", fact: "海洋中常見的頭足類動物，有螺旋狀的外殼。", intro: "菊石是中生代海洋中最繁盛的無脊椎動物之一，牠們的化石非常常見，是判斷地質年代的重要依據。" },
+            { type: 'lizard', emoji: '🦎', speed: 6, size: 30, spin: 0, wobble: true, name: "早期蜥蜴", fact: "小型的爬蟲類在巨獸腳下求生。", intro: "在恐龍稱霸的時代，小型的蜥蜴和哺乳動物往往躲在洞穴或樹叢中，以昆蟲為食，努力生存。" },
+            { type: 'conifer', emoji: '🌲', speed: 4, size: 50, spin: 0.01, name: "南洋杉", fact: "侏羅紀森林的主要樹種。", intro: "南洋杉是古老的針葉樹，它們高大的樹幹可以長到數十公尺，是當時森林的巨人。" }
+        ],
+        // Cretaceous (15-30s)
+        [
+            { type: 'flower', emoji: '🌺', speed: 4, size: 40, spin: 0.02, wobble: true, name: "早期花朵", fact: "白堊紀見證了開花植物的興起。", intro: "被子植物（開花植物）在白堊紀開始演化並迅速擴張，改變了地球的生態景觀，也促進了昆蟲的演化。" },
+            { type: 'meteor', emoji: '☄️', speed: 8, size: 40, spin: 0.05, name: "隕石", fact: "來自外太空的致命威脅！", intro: "約6600萬年前，一顆巨大的隕石撞擊了地球（希克蘇魯伯隕石），引發了氣候劇變，導致非鳥類恐龍的滅絕。" },
+            { type: 'lava', emoji: '🔥', speed: 6, size: 45, spin: 0, wobble: true, name: "火山彈", fact: "劇烈的地質活動導致火山頻繁爆發。", intro: "白堊紀末期，印度德干高原的超級火山持續噴發，釋放大量火山灰和氣體，也是導致滅絕的重要原因。" },
+            { type: 'bee', emoji: '🐝', speed: 5, size: 25, spin: 0, wobble: true, name: "蜜蜂", fact: "隨著花朵出現，授粉昆蟲也演化出來了。", intro: "蜜蜂與開花植物形成了互利共生的關係，這對地球生態系統的發展至關重要。" },
+            { type: 'pterosaur', emoji: '🦅', speed: 7, size: 50, spin: 0, name: "無齒翼龍", fact: "白堊紀天空的霸主。", intro: "無齒翼龍不是恐龍，而是會飛的爬蟲類。牠們翼展可達7-9公尺，主要以魚類為食。" },
+            { type: 'raptor', emoji: '🦖', speed: 7, size: 40, spin: 0, name: "迅猛龍", fact: "聰明且敏捷的小型掠食者。", intro: "迅猛龍雖然體型不大，但牠們擁有鐮刀狀的腳爪和較高的智商，是白堊紀晚期可怕的獵手。" }
+        ],
+        // Paleogene (30-45s)
+        [
+            { type: 'terrorbird', emoji: '🐔', speed: 6, size: 45, spin: 0, name: "駭鳥", fact: "恐龍滅絕後，這種巨型鳥類曾是頂級掠食者。", intro: "在恐龍消失後的空窗期，不會飛的巨型「駭鳥」在南美洲演化出來，用巨大的喙來捕獵小型哺乳動物。" },
+            { type: 'horse', emoji: '🐎', speed: 7, size: 35, spin: 0, name: "始祖馬", fact: "現代馬的祖先，只有狐狸那麼大。", intro: "始祖馬生活在森林裡，吃樹葉為生。牠們還沒有單一的馬蹄，腳上有好幾個腳趾呢！" },
+            { type: 'grass', emoji: '🌾', speed: 4, size: 40, spin: 0.02, wobble: true, name: "禾本科植物", fact: "氣候變乾，草原生態系形成。", intro: "草原的擴張促使了草食動物演化出更適合咀嚼硬草的牙齒，也讓適合奔跑的動物更有優勢。" },
+            { type: 'ant', emoji: '🐜', speed: 5, size: 25, spin: 0, wobble: true, name: "巨型螞蟻", fact: "溫暖的氣候讓昆蟲體型變大。", intro: "古近紀早期的氣候非常溫暖，這使得某些昆蟲（如泰坦巨蟻）能長到像蜂鳥一樣大！" },
+            { type: 'whale', emoji: '🐋', speed: 6, size: 50, spin: 0.02, name: "龍王鯨", fact: "陸地哺乳類重返海洋。", intro: "鯨魚的祖先是陸地動物。龍王鯨雖然已經完全生活在海裡，但牠們還保留著細小的後腿，證明了演化的過程。" },
+            { type: 'seed', emoji: '🌰', speed: 5, size: 20, spin: 0.1, name: "堅果", fact: "種子植物為小型哺乳類提供食物。", intro: "堅果和種子富含營養且易於保存，是許多小型哺乳動物（如松鼠的祖先）度過季節性糧食短缺的關鍵。" }
+        ],
+        // Ice Age (45-60s) - 修正: 使用通用 Emoji 避免顯示錯誤
+        [
+            { type: 'ice', emoji: '🧊', speed: 6, size: 45, spin: 0.02, name: "浮冰", fact: "全球氣溫驟降，冰河覆蓋大地。", intro: "在更新世，巨大的冰原覆蓋了北美和歐洲的大部分地區，海平面也因此大幅下降。" },
+            { type: 'mammoth', emoji: '🐘', speed: 7, size: 60, spin: 0, name: "長毛象", fact: "巨型長毛象適應了寒冷的氣候。", intro: "長毛象有厚厚的毛皮和脂肪層來保暖。牠們與早期人類共存，是石器時代人類重要的狩獵目標。" },
+            { type: 'tiger', emoji: '🐅', speed: 8, size: 50, spin: 0, name: "劍齒虎", fact: "擁有長達20公分獠牙的頂級掠食者。", intro: "劍齒虎強壯的前肢和標誌性的長牙，讓牠們能夠獵殺像野牛甚至幼年長毛象這樣的大型獵物。" },
+            { type: 'snowflake', emoji: '❄️', speed: 3, size: 30, spin: 0.05, wobble: true, name: "暴雪", fact: "嚴寒是生存的最大挑戰。", intro: "冰河時期的氣候極端寒冷，動物們必須演化出特殊的適應能力，或遷徙到較溫暖的地區才能生存。" },
+            { type: 'sloth', emoji: '🐻', speed: 5, size: 55, spin: 0, name: "大地懶", fact: "體型如大象般的巨型地懶。", intro: "大地懶是巨大的草食動物，站起來可達6公尺高！牠們強壯的爪子可以用來鉤取樹葉，也足以威懾掠食者。" },
+            { type: 'bone', emoji: '🦴', speed: 6, size: 30, spin: 0.1, name: "動物骨骸", fact: "嚴酷環境下，許多生物未能倖存。", intro: "冰河時期的凍土層保存了許多動物的遺骸，讓我們今天能夠研究這些已滅絕的巨獸。" }
+        ],
+        // Holocene (60s+)
+        [
+            { type: 'axe', emoji: '🪓', speed: 6, size: 35, spin: 0.1, name: "石斧", fact: "早期人類開始使用工具。", intro: "石器的使用標誌著人類文明的開端，讓我們能夠更有效地獲取食物和資源。" },
+            { type: 'pyramid', emoji: '🗿', speed: 5, size: 60, spin: 0, name: "遺跡", fact: "人類文明快速發展。", intro: "從金字塔到長城，人類開始建造巨大的建築，展現了複雜的社會組織和工程能力。" },
+            { type: 'car', emoji: '🚗', speed: 10, size: 50, spin: 0, name: "汽車", fact: "工業革命改變了世界面貌。", intro: "內燃機的發明讓交通變得便捷，但也帶來了污染和氣候變遷的挑戰。" },
+            { type: 'rocket', emoji: '🚀', speed: 12, size: 40, spin: 0, name: "火箭", fact: "人類開始探索宇宙。", intro: "科技的進步讓我們突破了重力的束縛，登上了月球，並將目光投向更遙遠的星空。" }
+        ]
+    ];
+
+    function resizeCanvas() {
+        canvas.width = window.innerWidth;
+        canvas.height = window.innerHeight;
+        player.y = canvas.height * 0.82 - 25;
+        player.x = canvas.width / 2;
+    }
+    window.addEventListener('resize', resizeCanvas);
+    resizeCanvas();
+
+    function selectDino(type) {
+        initAudio(); 
+        bgmState = 'menu';
+        currentDinoType = type;
+        document.querySelectorAll('.dino-option').forEach(card => card.classList.remove('selected'));
+        event.currentTarget.classList.add('selected');
+    }
+    document.querySelector('.dino-option').classList.add('selected');
+
+    function startGame() {
+        initAudio(); 
+        bgmState = 'game';
+        currentEraIndex = 0;
+        yearsAgo = 20000; 
+        elapsedGameTime = 0;
+        
+        startScreen.classList.add('hidden');
+        gameOverScreen.classList.add('hidden');
+        victoryScreen.classList.add('hidden');
+        scoreBoard.classList.remove('hidden');
+        
+        player.x = canvas.width / 2;
+
+        gameRunning = true;
+        scoreEl.innerText = yearsAgo;
+        updateEraUI(0);
+        
+        obstacles = [];
+        spawnRate = 1400;
+        globalSpeed = 1;
+        lastTime = performance.now();
+        
+        if (scoreInterval) clearInterval(scoreInterval);
+        scoreInterval = setInterval(() => {
+            if(gameRunning) {
+                elapsedGameTime++;
+                let dropAmount = 285; 
+                yearsAgo -= dropAmount;
+                
+                if (yearsAgo <= 0) {
+                    yearsAgo = 0;
+                    victory(); 
+                }
+                
+                scoreEl.innerText = yearsAgo;
+                checkEra(yearsAgo);
+                
+                if (elapsedGameTime % 5 === 0) {
+                    spawnRate = Math.max(400, spawnRate - 50);
+                }
+            }
+        }, 1000);
+
+        requestAnimationFrame(gameLoop);
+    }
+
+    function checkEra(years) {
+        let newIndex = 0;
+        if (years > 16000) newIndex = 0;
+        else if (years > 11000) newIndex = 1;
+        else if (years > 6000) newIndex = 2;
+        else if (years > 1500) newIndex = 3;
+        else newIndex = 4;
+        
+        if (newIndex !== currentEraIndex) {
+            currentEraIndex = newIndex;
+            updateEraUI(newIndex);
+            showEraNotification();
+        }
+    }
+
+    function updateEraUI(index) {
+        const config = eraConfig[index];
+        levelEl.innerText = config.name;
+        levelEl.className = `${config.color} text-lg font-bold mt-2 uppercase tracking-wide bg-black/40 px-3 py-1 rounded-full inline-block`;
+        
+        container.style.background = `linear-gradient(to bottom, ${config.bg[0]}, ${config.bg[1]})`;
+        groundEl.style.background = config.ground;
+        
+        sceneryLayer.innerHTML = '';
+        const itemCount = window.innerWidth < 768 ? 3 : 5;
+        for(let i=0; i<itemCount; i++) {
+            const img = document.createElement('img');
+            img.src = getScenerySVG(config.scenery);
+            img.className = 'scenery-item absolute bottom-0 w-32 h-32 opacity-60';
+            img.style.left = `${(i / itemCount) * 100 + Math.random()*15}%`;
+            const scale = 0.5 + Math.random() * 0.5;
+            img.style.transform = `scale(${scale})`;
+            img.style.zIndex = Math.floor(scale * 10); 
+            sceneryLayer.appendChild(img);
+        }
+    }
+
+    function showEraNotification() {
+        const config = eraConfig[currentEraIndex];
+        eraTitle.innerText = `進入 ${config.name.split('：')[0]}！`;
+        eraBanner.classList.remove('hidden');
+        
+        const bannerContent = eraBanner.firstElementChild;
+        bannerContent.classList.remove('era-notification');
+        void bannerContent.offsetWidth; 
+        bannerContent.classList.add('era-notification');
+
+        setTimeout(() => {
+            eraBanner.classList.add('hidden');
+        }, 2500);
+    }
+
+    function resetGame() {
+        bgmState = 'menu';
+        gameOverScreen.classList.add('hidden');
+        victoryScreen.classList.add('hidden');
+        infoModal.classList.add('hidden');
+        startScreen.classList.remove('hidden');
+        container.classList.remove('shake-screen');
+        
+        if(mysteryIcon) {
+            mysteryIcon.innerText = "❓";
+            mysteryIcon.classList.add("mystery-blur");
+        }
+
+        if (scoreInterval) clearInterval(scoreInterval);
+    }
+
+    function victory() {
+        gameRunning = false;
+        bgmState = 'none'; 
+        clearInterval(scoreInterval);
+        scoreBoard.classList.add('hidden');
+        victoryScreen.classList.remove('hidden');
+    }
+
+    function showInfoCard() {
+        if (!lastKiller) return;
+        
+        infoIconEl.innerText = lastKiller.emoji;
+        infoTitleEl.innerText = lastKiller.name;
+        infoEraEl.innerText = eraConfig[currentEraIndex].name.split('：')[0];
+        infoDescEl.innerText = lastKiller.intro || lastKiller.fact || "這是一個神秘的物體...";
+        mysteryIcon.innerText = lastKiller.emoji;
+        mysteryIcon.classList.remove("mystery-blur"); 
+
+        infoModal.classList.remove('hidden');
+    }
+
+    function closeInfoCard() {
+        infoModal.classList.add('hidden');
+    }
+
+    function handleInput(x) {
+        if (!gameRunning) return;
+        player.x = x;
+        if (player.x < player.size/2) player.x = player.size/2;
+        if (player.x > canvas.width - player.size/2) player.x = canvas.width - player.size/2;
+    }
+
+    window.addEventListener('mousemove', (e) => handleInput(e.clientX));
+    window.addEventListener('touchmove', (e) => {
+        e.preventDefault();
+        handleInput(e.touches[0].clientX);
+    }, { passive: false });
+
+    function spawnObstacle(isExtra = false) {
+        let list = eraObstacles[currentEraIndex];
+        const config = list[Math.floor(Math.random() * list.length)];
+        
+        const speedBoost = (20000 - yearsAgo) * 0.0005; 
+        const speedVar = (Math.random() * 2.5) + config.speed + speedBoost;
+        
+        obstacles.push({
+            x: Math.random() * canvas.width,
+            y: -60,
+            size: config.size,
+            speed: speedVar,
+            type: config.type,
+            emoji: config.emoji,
+            rotation: 0,
+            spin: config.spin,
+            wobble: config.wobble || false,
+            name: config.name,
+            fact: config.fact,
+            intro: config.intro,
+            wobbleOffset: Math.random() * 100
+        });
+        
+        if (config.type === 'meteor' || config.type === 'rocket') {
+             playSfx('whoosh');
+        }
+
+        if (!isExtra && Math.random() < 0.3) {
+            spawnObstacle(true);
+        }
+    }
+
+    function gameLoop(timestamp) {
+        if (!gameRunning) return;
+
+        const deltaTime = timestamp - lastTime;
+        lastTime = timestamp;
+
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+        obstacleTimer += deltaTime;
+        if (obstacleTimer > spawnRate) {
+            spawnObstacle();
+            obstacleTimer = 0;
+        }
+
+        ctx.save();
+        ctx.translate(player.x, player.y);
+        const bounce = Math.abs(Math.sin(timestamp / 150)) * 10;
+        ctx.translate(0, -bounce);
+        
+        let img = dinoImages[currentDinoType];
+        if (img) {
+            ctx.drawImage(img, -player.size/2, -player.size/2, player.size, player.size);
+        }
+        ctx.restore();
+
+        for (let i = obstacles.length - 1; i >= 0; i--) {
+            let obs = obstacles[i];
+            obs.y += obs.speed;
+            obs.rotation += obs.spin;
+            
+            let drawX = obs.x;
+            if (obs.wobble) {
+                drawX += Math.sin((obs.y / 30) + obs.wobbleOffset) * 5;
+            }
+
+            ctx.save();
+            ctx.translate(drawX, obs.y);
+            ctx.rotate(obs.rotation);
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.font = `${obs.size}px Arial`;
+            ctx.fillText(obs.emoji, 0, 0);
+            ctx.restore();
+
+            const dist = Math.hypot(player.x - drawX, (player.y) - obs.y);
+            const collisionDist = (player.size * 0.6 + obs.size * 0.4); 
+
+            if (dist < collisionDist) {
+                gameOver(obs);
+            }
+
+            if (obs.y > canvas.height + 60) {
+                obstacles.splice(i, 1);
+            }
+        }
+
+        requestAnimationFrame(gameLoop);
+    }
+
+    function gameOver(killer) {
+        gameRunning = false;
+        bgmState = 'none';
+        clearInterval(scoreInterval);
+        playSfx('crash');
+        container.classList.add('shake-screen');
+
+        lastKiller = killer; 
+
+        if(mysteryIcon) {
+            mysteryIcon.innerText = "❓"; 
+            mysteryIcon.classList.add("mystery-blur");
+        }
+
+        const config = eraConfig[currentEraIndex];
+        if(deathEraEl) {
+            deathEraEl.innerText = config.name.split('：')[0];
+            deathEraEl.className = `${config.color} font-bold`;
+        }
+        
+        if(deathEraTimeEl) {
+            deathEraTimeEl.innerText = yearsAgo;
+        }
+
+        scoreBoard.classList.add('hidden');
+        eraBanner.classList.add('hidden');
+        gameOverScreen.classList.remove('hidden');
+    }
+
+</script>
+</body>
+</html>
